@@ -14,7 +14,8 @@ const registry = buildRegistry(installedModules)
 await loadSettings()
 applyTheme()
 
-const router = createAppRouter(registry, () => startPageRoute(settings[SettingKey.startPage]))
+const router = createAppRouter(registry, () =>
+  settings[SettingKey.kidsMode] === true ? 'subscriptions' : startPageRoute(settings[SettingKey.startPage]))
 const app = createApp(App, { nav: registry.nav, frames: registry.frames, navPanels: registry.navPanels })
 installLogging(app, router)
 app.provide(registryKey, registry).use(router).mount('#app')

@@ -5,6 +5,7 @@ import type { SettingDefinition, SettingValue } from '@fraitube/app-api'
 import { registryKey } from '../../registry'
 import { setSetting, settings } from '../../settings'
 import { searchSettings, settingsLayout } from './layout'
+import { SettingKey } from '../../../shared/settings'
 
 const registry = inject(registryKey)
 const route = useRoute()
@@ -22,6 +23,34 @@ const allSections = settingsLayout(registry?.settings ?? [], new Set(panels.keys
 const sections = computed(() => searchSettings(allSections, search.value))
 
 const appKind = window.fraitube.phone === true ? 'phone' : 'desktop'
+
+const kidsModeEnabled = computed(() => settings[SettingKey.kidsMode] === true)
+const parentPinInput = ref('')
+
+async function setKidsMode(enabled: boolean): Promise<void> {
+  error.value = ''
+  const entered = parentPinInput.value
+  const stored = typeof settings[SettingKey.parentPin] === 'string' ? settings[SettingKey.parentPin] as string : ''
+  if (!/^\d{4}$/.test(entered)) {
+    error.value = 'Enter a 4-digit parent PIN.'
+    return
+  }
+  if (!stored) {
+    if (!enabled) return
+  } else if (entered !== stored) {
+    error.value = 'The parent PIN is incorrect.'
+    return
+  }
+  try {
+    if (!stored) {
+      await setSetting(SettingKey.parentPin, entered)
+    }
+    await setSetting(SettingKey.kidsMode, enabled)
+    parentPinInput.value = ''
+  } catch (cause: unknown) {
+    error.value = cause instanceof Error ? cause.message : String(cause)
+  }
+}
 
 /** A choice's options that this kind of app offers. */
 function offeredOptions(definition: Extract<SettingDefinition, { type: 'choice' }>): typeof definition.options {
@@ -47,6 +76,10 @@ function onInput(definition: SettingDefinition, event: Event): void {
   } else {
     save(definition, input.value)
   }
+}
+
+function onKidsModeChange(event: Event): void {
+  void setKidsMode((event.target as HTMLInputElement).checked)
 }
 
 /** The longest a jump to a section holds the marker, when the page tells of no scroll end. */
@@ -201,6 +234,29 @@ onBeforeUnmount(() => {
     >
       {{ error }}
     </p>
+    <section class="kids-mode" aria-labelledby="kids-mode-title">
+      <h2 id="kids-mode-title">Kids Subscriptions-Only Mode</h2>
+      <p>Limits the app to subscriptions and hides search and other recommendations.</p>
+      <label>
+        <span>4-digit parent PIN</span>
+        <input
+          v-model="parentPinInput"
+          type="password"
+          inputmode="numeric"
+          pattern="[0-9]{4}"
+          maxlength="4"
+          autocomplete="off"
+        >
+      </label>
+      <label>
+        <span>Kids Subscriptions-Only Mode</span>
+        <input
+          type="checkbox"
+          :checked="kidsModeEnabled"
+          @change="onKidsModeChange"
+        >
+      </label>
+    </section>
     <div class="columns">
       <nav
         class="section-list"

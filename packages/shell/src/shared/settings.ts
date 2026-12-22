@@ -41,6 +41,8 @@ export const SettingKey = {
   dismissedUpdate: 'updates.dismissed',
   navCollapsed: 'appearance.navCollapsed',
   upNextHidden: 'watch.upNextHidden',
+  kidsMode: 'safety.kidsMode',
+  parentPin: 'safety.parentPin',
   windowBounds: 'window.bounds'
 } as const
 
@@ -93,6 +95,8 @@ export const shellSettings: SettingsSection = {
     { key: SettingKey.navCollapsed, label: 'Side column collapsed', type: 'boolean', default: false, local: true, hidden: true },
     // Set with the button at the end of the top bar: the watch page shows no "Perhaps This Next" section.
     { key: SettingKey.upNextHidden, label: 'Perhaps This Next hidden', type: 'boolean', default: false, local: true, hidden: true },
+    { key: SettingKey.kidsMode, label: 'Kids Subscriptions-Only Mode', type: 'boolean', default: false, local: true, hidden: true },
+    { key: SettingKey.parentPin, label: 'Parent PIN', type: 'text', maxLength: 4, default: '', local: true, hidden: true },
     {
       key: SettingKey.windowBounds,
       label: 'Window size and position',

@@ -74,3 +74,14 @@ body {
   background: var(--color-background);
   color: var(--color-text);
 }
+
+/* High-visibility keyboard and TV remote focus. */
+.video-card .link:focus-visible,
+.nav-link:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+[role='tab']:focus-visible {
+  outline: 3px solid #ffff00;
+  outline-offset: 3px;
+}

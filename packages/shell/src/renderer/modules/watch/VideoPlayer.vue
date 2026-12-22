@@ -1198,6 +1198,7 @@ function onKeyDown(event: KeyboardEvent): void {
   const actions: Record<string, () => void> = {
     ' ': togglePlay,
     k: togglePlay,
+    Enter: togglePlay,
     ArrowLeft: () => seekBy(-SEEK_STEP_SECONDS),
     ArrowRight: () => seekBy(SEEK_STEP_SECONDS),
     j: () => seekBy(-JUMP_STEP_SECONDS),

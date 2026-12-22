@@ -14,6 +14,7 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.WindowInsets
 import android.webkit.RenderProcessGoneDetail
 import android.window.OnBackInvokedDispatcher
@@ -58,6 +59,34 @@ class MainActivity : Activity() {
 
     /** True once Android ended the page's process and the screen is being built anew. */
     private var pageLost = false
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val televisionKey = event.keyCode in setOf(
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_BACK
+        )
+        if (televisionKey && this::webView.isInitialized) {
+            if (webView.dispatchKeyEvent(event)) {
+                return true
+            }
+            if (event.keyCode == KeyEvent.KEYCODE_BACK &&
+                event.action == KeyEvent.ACTION_DOWN &&
+                !event.isCanceled &&
+                event.repeatCount == 0
+            ) {
+                if (!goBack()) {
+                    moveTaskToBack(true)
+                }
+                return true
+            }
+            return event.keyCode != KeyEvent.KEYCODE_BACK
+        }
+        return super.dispatchKeyEvent(event)
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -209,8 +238,7 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (!goBack()) {
-            @Suppress("DEPRECATION")
-            super.onBackPressed()
+            moveTaskToBack(true)
         }
     }
 

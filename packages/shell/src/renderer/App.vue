@@ -40,7 +40,27 @@ const props = defineProps<{
 const frameParts = props.frames.map((load) => defineAsyncComponent(load))
 /** The modules' parts of the side column, under the navigation links. */
 const navParts = props.navPanels.map((load) => defineAsyncComponent(load))
-const navGroups = splitNav(props.nav)
+const kidsMode = computed(() => settings[SettingKey.kidsMode] === true)
+const parentUnlocked = ref(false)
+const navGroups = computed(() => {
+  let nav = props.nav
+  if (kidsMode.value) {
+    nav = nav.filter((item) => item.route === 'subscriptions' || item.route === 'channels' ||
+      (parentUnlocked.value && item.route === 'settings'))
+  }
+  return splitNav(nav)
+})
+
+function unlockParent(): void {
+  const entered = window.prompt('Enter the 4-digit parent PIN:')
+  const stored = typeof settings[SettingKey.parentPin] === 'string' ? settings[SettingKey.parentPin] as string : ''
+  if (entered !== null && /^\d{4}$/.test(entered) && entered === stored) {
+    parentUnlocked.value = true
+    void router.push({ name: 'settings' })
+  } else if (entered !== null) {
+    window.alert('Incorrect parent PIN.')
+  }
+}
 
 const route = useRoute()
 const router = useRouter()
@@ -68,10 +88,73 @@ function go(step: Step): void {
 
 /** Alt+Left and Alt+Right go back and forward. */
 function onKeyDown(event: KeyboardEvent): void {
+  const dpadArrows: Record<number, string> = {
+    19: 'ArrowUp',
+    20: 'ArrowDown',
+    21: 'ArrowLeft',
+    22: 'ArrowRight'
+  }
+  const key = dpadArrows[event.keyCode] ?? event.key
+  if (event.keyCode === 23) {
+    event.preventDefault()
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.click()
+    }
+    return
+  }
+  if (key.startsWith('Arrow')) {
+    const target = event.target instanceof HTMLElement ? event.target : null
+    const editing = target?.closest('input:not([type="range"]):not([type="checkbox"]), textarea, select, [contenteditable="true"]')
+    if (!editing && !target?.closest('.player')) {
+      moveSpatial(key, event)
+    }
+  }
   const step = keyStep(event)
   if (step && !bare.value) {
     event.preventDefault()
     go(step)
+  }
+}
+
+function moveSpatial(key: string, event: KeyboardEvent): void {
+  const candidates = [...document.querySelectorAll<HTMLElement>(
+    '.video-card .link, .nav-link, button:not([disabled]), [role="tab"], [tabindex="0"]'
+  )].filter((element) => {
+    const rect = element.getBoundingClientRect()
+    return rect.width > 0 && rect.height > 0 && getComputedStyle(element).visibility !== 'hidden'
+  })
+  if (candidates.length === 0) return
+  const current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  const origin = current?.getBoundingClientRect()
+  const horizontal = key === 'ArrowLeft' || key === 'ArrowRight'
+  const forward = key === 'ArrowRight' || key === 'ArrowDown'
+  const directional = (rect: DOMRect): boolean => horizontal
+    ? (forward ? rect.left >= (origin?.right ?? -Infinity) : rect.right <= (origin?.left ?? Infinity))
+    : (forward ? rect.top >= (origin?.bottom ?? -Infinity) : rect.bottom <= (origin?.top ?? Infinity))
+  const choice = candidates
+    .filter((element) => element !== current && origin && directional(element.getBoundingClientRect()))
+    .sort((a, b) => {
+      const ar = a.getBoundingClientRect()
+      const br = b.getBoundingClientRect()
+      const aprime = horizontal ? ar.left - (origin?.right ?? 0) : ar.top - (origin?.bottom ?? 0)
+      const bprime = horizontal ? br.left - (origin?.right ?? 0) : br.top - (origin?.bottom ?? 0)
+      const aperp = horizontal
+        ? Math.abs((ar.top + ar.height / 2) - ((origin?.top ?? 0) + (origin?.height ?? 0) / 2))
+        : Math.abs((ar.left + ar.width / 2) - ((origin?.left ?? 0) + (origin?.width ?? 0) / 2))
+      const bperp = horizontal
+        ? Math.abs((br.top + br.height / 2) - ((origin?.top ?? 0) + (origin?.height ?? 0) / 2))
+        : Math.abs((br.left + br.width / 2) - ((origin?.left ?? 0) + (origin?.width ?? 0) / 2))
+      const ad = (forward ? aprime : -aprime) + aperp * 2
+      const bd = (forward ? bprime : -bprime) + bperp * 2
+      return ad - bd
+    })[0]
+  if (choice) {
+    event.preventDefault()
+    choice.focus()
+    choice.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  } else if (!current) {
+    event.preventDefault()
+    candidates[0]?.focus()
   }
 }
 
@@ -375,6 +458,7 @@ function onLinkAuxClick(event: MouseEvent, to: RouteLocationRaw): void {
         <span class="app-name">FraiTube</span>
       </div>
       <form
+        v-if="!kidsMode"
         class="search"
         role="search"
         @submit.prevent="search"
@@ -448,6 +532,14 @@ function onLinkAuxClick(event: MouseEvent, to: RouteLocationRaw): void {
         </ul>
       </form>
       <div class="top-end">
+        <button
+          v-if="kidsMode && !parentUnlocked"
+          type="button"
+          class="parent-access"
+          @click="unlockParent"
+        >
+          Parent access
+        </button>
         <button
           type="button"
           class="new-window"

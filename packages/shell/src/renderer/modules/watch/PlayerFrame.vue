@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import AppIcon from '../../components/AppIcon.vue'
 import VideoPlayer from './VideoPlayer.vue'
@@ -104,6 +104,25 @@ function toPip(): void {
     void router.push('/')
   }
 }
+
+function closePlayer(): void {
+  if (router.currentRoute.value.name === 'watch') {
+    if (window.history.state?.back) {
+      router.back()
+    } else {
+      void router.push('/')
+    }
+  }
+}
+
+function onPlayerBackKey(event: KeyboardEvent): void {
+  if (event.key === 'Escape' || event.key === 'BrowserBack' || event.keyCode === 4) {
+    event.preventDefault()
+    closePlayer()
+  }
+}
+
+onMounted(() => window.addEventListener('keydown', onPlayerBackKey))
 
 /**
  * The video on the watch page played to its end: the next video of the playlist that plays, or else,
@@ -212,6 +231,7 @@ const stopReturnListening = window.fraitube.onPipReturned((videoId, seconds, sub
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onPlayerBackKey)
   removeGuard()
   stopHandOverListening()
   stopPauseListening()
