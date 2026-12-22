@@ -3,9 +3,11 @@ package io.github.nixsar.fraitube
 import android.Manifest
 import android.app.Activity
 import android.app.PictureInPictureParams
+import android.app.UiModeManager
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.media.MediaMetadata
@@ -142,7 +144,13 @@ internal class PlayerWindow(
             activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
         applyRotation()
-        activity.setPictureInPictureParams(pictureInPictureParams())
+        if (!isAndroidTv()) {
+            try {
+                activity.setPictureInPictureParams(pictureInPictureParams())
+            } catch (_: RuntimeException) {
+                // Unsupported PiP configurations must not interrupt playback.
+            }
+        }
 
         main.removeCallbacks(stopService)
         if (!hasVideo) {
@@ -232,7 +240,16 @@ internal class PlayerWindow(
     }
 
     /** Shrinks the app into a small floating video. True when it did. */
-    fun enterPictureInPicture(): Boolean = hasVideo && activity.enterPictureInPictureMode(pictureInPictureParams())
+    fun enterPictureInPicture(): Boolean {
+        if (!hasVideo || isAndroidTv()) {
+            return false
+        }
+        return try {
+            activity.enterPictureInPictureMode(pictureInPictureParams())
+        } catch (_: RuntimeException) {
+            false
+        }
+    }
 
     /**
      * The user leaves the app: a playing video carries on in picture-in-picture. Android 12 and newer do
@@ -297,7 +314,7 @@ internal class PlayerWindow(
         // Android accepts shapes between about 1:2.39 and 2.39:1.
         val ratio = (width.toDouble() / height).coerceIn(0.42, 2.39)
         val builder = PictureInPictureParams.Builder().setAspectRatio(Rational((ratio * 1000).toInt(), 1000))
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (!isAndroidTv() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             builder.setAutoEnterEnabled(playing)
         }
         return builder.build()
@@ -305,13 +322,23 @@ internal class PlayerWindow(
 
     /** From Android 13 on, showing the notification needs the user's yes; playback goes on either way. */
     private fun askForNotificationsOnce() {
-        if (askedForNotifications || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        if (askedForNotifications || isAndroidTv() || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             return
         }
         askedForNotifications = true
-        if (activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATIONS_REQUEST)
+        try {
+            if (activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATIONS_REQUEST)
+            }
+        } catch (_: RuntimeException) {
+            // Playback must continue when the platform cannot complete the permission check.
         }
+    }
+
+    private fun isAndroidTv(): Boolean {
+        val uiModeManager = activity.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+        return uiModeManager?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
+            activity.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
     }
 
     private companion object {

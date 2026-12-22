@@ -85,3 +85,26 @@ select:focus-visible,
   outline: 3px solid #ffff00;
   outline-offset: 3px;
 }
+
+.video-card:focus-within,
+.video-card:has(.link:focus),
+.video-card:has(.link:focus-visible) {
+  outline: 4px solid #ffff00;
+  outline-offset: 2px;
+  border-radius: 12px;
+  box-shadow: 0 0 0 4px rgb(255 255 0 / 35%);
+  transform: scale(1.03);
+}
+
+.video-card:focus-within .thumbnail,
+.video-card:has(.link:focus) .thumbnail,
+.video-card:has(.link:focus-visible) .thumbnail {
+  outline: 4px solid #ffff00;
+  outline-offset: 2px;
+  border-radius: 12px;
+}
+
+.video-card .menu-anchor .more:focus,
+.video-card .menu-anchor .more:focus-visible {
+  outline: none;
+}

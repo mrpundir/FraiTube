@@ -126,6 +126,29 @@ function openMenu(event: MouseEvent): void {
   contain-intrinsic-size: auto 320px;
 }
 
+.video-card:focus-within,
+.video-card:has(.link:focus),
+.video-card:has(.link:focus-visible) {
+  outline: 4px solid #ffff00;
+  outline-offset: 2px;
+  border-radius: 12px;
+  transform: scale(1.03);
+  box-shadow: 0 0 0 4px rgb(255 255 0 / 35%);
+}
+
+.video-card:focus-within .thumbnail,
+.video-card:has(.link:focus) .thumbnail,
+.video-card:has(.link:focus-visible) .thumbnail {
+  outline: 4px solid #ffff00;
+  outline-offset: 2px;
+  border-radius: 12px;
+}
+
+.menu-anchor > :deep(.more:focus),
+.menu-anchor > :deep(.more:focus-visible) {
+  outline: none;
+}
+
 .video-card > .link {
   grid-area: 1 / 1;
 }

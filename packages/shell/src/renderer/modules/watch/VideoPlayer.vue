@@ -1205,7 +1205,15 @@ function onKeyDown(event: KeyboardEvent): void {
   if (props.compact || props.offPage || event.ctrlKey || event.altKey || event.metaKey || isTyping(event.target) || inSubtitlesGroup(event.target)) {
     return
   }
-  if (event.key === 'Enter' && document.activeElement instanceof HTMLButtonElement) {
+  const enter = event.key === 'Enter' || event.keyCode === 23
+  if (enter && document.activeElement instanceof HTMLButtonElement) {
+    return
+  }
+  if (enter) {
+    event.preventDefault()
+    tvControlsOpen.value = true
+    togglePlay()
+    showControls()
     return
   }
   if (window.fraitube.phone === true || settings[SettingKey.kidsMode] === true) {
@@ -1230,7 +1238,6 @@ function onKeyDown(event: KeyboardEvent): void {
   const actions: Record<string, () => void> = {
     ' ': togglePlay,
     k: togglePlay,
-    Enter: togglePlay,
     ArrowLeft: () => seekBy(-JUMP_STEP_SECONDS),
     ArrowRight: () => seekBy(JUMP_STEP_SECONDS),
     j: () => seekBy(-JUMP_STEP_SECONDS),

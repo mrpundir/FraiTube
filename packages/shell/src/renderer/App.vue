@@ -79,6 +79,7 @@ let feedFocusTimer: number | undefined
 
 function visibleNavigationFocusables(): HTMLElement[] {
   return [...document.querySelectorAll<HTMLElement>('.video-card .link, .nav-link')]
+    .filter((element) => !element.closest('.video-card') || element.matches('.video-card .link'))
     .filter((element) => {
       const rect = element.getBoundingClientRect()
       return rect.width > 0 && rect.height > 0 &&
@@ -89,10 +90,16 @@ function visibleNavigationFocusables(): HTMLElement[] {
 function focusFirstRouteTarget(): void {
   window.clearTimeout(feedFocusTimer)
   feedFocusTimer = window.setTimeout(() => {
+    if (route.name === 'watch') return
     const active = document.activeElement
     if (active instanceof HTMLElement && active !== document.body) return
-    const candidates = visibleNavigationFocusables()
-    candidates[0]?.focus({ preventScroll: true })
+    const firstCard = [...document.querySelectorAll<HTMLElement>('.video-card .link')]
+      .find((element) => {
+        const rect = element.getBoundingClientRect()
+        return rect.width > 0 && rect.height > 0 && getComputedStyle(element).visibility !== 'hidden'
+      })
+    const target = firstCard ?? visibleNavigationFocusables()[0]
+    target?.focus({ preventScroll: true })
   }, 80)
 }
 
@@ -130,7 +137,9 @@ function onKeyDown(event: KeyboardEvent): void {
     22: 'ArrowRight'
   }
   const key = dpadArrows[event.keyCode] ?? event.key
-  if (event.key === 'Enter' || event.keyCode === 23) {
+  const target = event.target instanceof HTMLElement ? event.target : null
+  const enter = event.key === 'Enter' || event.keyCode === 23
+  if (enter && route.name !== 'watch' && !target?.closest('.player')) {
     if (event.repeat) return
     event.preventDefault()
     if (document.activeElement instanceof HTMLElement) {
@@ -139,7 +148,6 @@ function onKeyDown(event: KeyboardEvent): void {
     return
   }
   if (key.startsWith('Arrow')) {
-    const target = event.target instanceof HTMLElement ? event.target : null
     const editing = target?.closest('input:not([type="range"]):not([type="checkbox"]), textarea, select, [contenteditable="true"]')
     if (!editing && !target?.closest('.player')) {
       moveSpatial(key, event)
