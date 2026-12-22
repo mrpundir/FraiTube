@@ -153,6 +153,51 @@ function onKeyDown(event: KeyboardEvent): void {
 }
 
 function moveSpatial(key: string, event: KeyboardEvent): void {
+  if (key === 'ArrowDown' || key === 'ArrowUp') {
+    const current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const currentCard = current?.closest<HTMLElement>('.video-card')
+    if (current && currentCard && current.matches('.video-card .link')) {
+      const cards = [...document.querySelectorAll<HTMLElement>('.video-card')]
+        .map((card) => ({ card, link: card.querySelector<HTMLElement>('.link') }))
+        .filter(({ link }) => {
+          if (!link) return false
+          const rect = link.getBoundingClientRect()
+          return rect.width > 0 && rect.height > 0 && getComputedStyle(link).visibility !== 'hidden'
+        })
+        .map(({ card, link }) => ({ card, link: link!, top: card.getBoundingClientRect().top }))
+        .sort((a, b) => a.top - b.top)
+
+      const rows: { card: HTMLElement; link: HTMLElement; top: number }[][] = []
+      for (const item of cards) {
+        const previous = rows[rows.length - 1]
+        if (!previous?.[0] || Math.abs(item.top - previous[0].top) > 8) rows.push([item])
+        else previous.push(item)
+      }
+      rows.forEach((row) => row.sort((a, b) =>
+        a.card.getBoundingClientRect().left - b.card.getBoundingClientRect().left
+      ))
+
+      const currentRowIndex = rows.findIndex((row) => row.some(({ card }) => card === currentCard))
+      const currentRow = rows[currentRowIndex]
+      const currentColumn = currentRow?.findIndex(({ card }) => card === currentCard) ?? -1
+      const targetRow = rows[currentRowIndex + (key === 'ArrowDown' ? 1 : -1)]
+      if (targetRow && currentColumn >= 0) {
+        const currentRect = currentCard.getBoundingClientRect()
+        const choice = targetRow[currentColumn]?.link
+          ?? targetRow.reduce((closest, item) =>
+            Math.abs(item.card.getBoundingClientRect().left - currentRect.left)
+              < Math.abs(closest.card.getBoundingClientRect().left - currentRect.left)
+              ? item
+              : closest
+          ).link
+        event.preventDefault()
+        choice.focus()
+        choice.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        return
+      }
+    }
+  }
+
   const candidates = [...document.querySelectorAll<HTMLElement>(
     '.video-card .link, .nav-link, button:not([disabled]), [role="tab"], [tabindex="0"]'
   )].filter((element) => {
@@ -193,12 +238,7 @@ function moveSpatial(key: string, event: KeyboardEvent): void {
   if (choice) {
     event.preventDefault()
     choice.focus()
-    const rect = choice.getBoundingClientRect()
-    if (rect.top < 96 || rect.bottom > window.innerHeight - 96) {
-      choice.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' })
-    } else {
-      choice.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
-    }
+    choice.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
 }
 

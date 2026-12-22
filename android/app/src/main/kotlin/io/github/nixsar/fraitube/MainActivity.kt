@@ -89,25 +89,6 @@ class MainActivity : Activity() {
                 return true
             }
         }
-        val televisionKey = event.keyCode in setOf(
-            KeyEvent.KEYCODE_BACK
-        )
-        if (televisionKey && this::webView.isInitialized) {
-            if (event.keyCode == KeyEvent.KEYCODE_BACK &&
-                event.action == KeyEvent.ACTION_DOWN &&
-                !event.isCanceled &&
-                event.repeatCount == 0
-            ) {
-                webView.post {
-                    webView.evaluateJavascript(
-                        "(function(){document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}));})();",
-                        null
-                    )
-                }
-                return true
-            }
-            return event.keyCode != KeyEvent.KEYCODE_BACK
-        }
         return super.dispatchKeyEvent(event)
     }
 
@@ -215,10 +196,7 @@ class MainActivity : Activity() {
         // From Android 13 on, Back reaches the app through this handler; newer versions no longer call onBackPressed.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
-                if (!goBack()) {
-                    // On the first page Back leaves the app, which stays open behind the home screen.
-                    moveTaskToBack(true)
-                }
+                handleBack()
             }
         }
 
@@ -246,23 +224,45 @@ class MainActivity : Activity() {
         webView.saveState(outState)
     }
 
-    /** Back leaves fullscreen first, then goes back a page. False on the first page. */
-    private fun goBack(): Boolean {
+    /** Back lets the web app handle a player, then navigates back or exits from the main screen. */
+    private fun handleBack() {
+        if (!this::webView.isInitialized) {
+            finish()
+            return
+        }
         if (playerWindow.leaveFullscreen()) {
-            return true
+            return
         }
-        if (webView.canGoBack()) {
-            webView.goBack()
-            return true
-        }
-        return false
+        webView.evaluateJavascript(
+            """
+            (function() {
+                var player = document.fullscreenElement || document.querySelector('.player');
+                if (!player) return 'none';
+                var event = new KeyboardEvent('keydown', {
+                    key: 'Escape',
+                    code: 'Escape',
+                    bubbles: true,
+                    cancelable: true
+                });
+                window.dispatchEvent(event);
+                return event.defaultPrevented ? 'handled' : 'player';
+            })();
+            """.trimIndent(),
+            { result ->
+                runOnUiThread {
+                    when (result?.trim()?.trim('"')) {
+                        "handled" -> Unit
+                        "player" -> finish()
+                        else -> if (webView.canGoBack()) webView.goBack() else finish()
+                    }
+                }
+            }
+        )
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (!goBack()) {
-            moveTaskToBack(true)
-        }
+        handleBack()
     }
 
     override fun onUserLeaveHint() {
