@@ -1214,36 +1214,59 @@ function onKeyDown(event: KeyboardEvent): void {
     tvControlsOpen.value = true
     togglePlay()
     showControls()
+    void nextTick(() => {
+      const buttons = [...(tvControls.value?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])]
+      buttons.find((button) => ['Play', 'Pause'].includes(button.textContent?.trim() ?? ''))?.focus()
+        ?? buttons[1]?.focus()
+    })
     return
   }
-  if (window.fraitube.phone === true || settings[SettingKey.kidsMode] === true) {
-    if (event.key === 'ArrowDown') {
-      event.preventDefault()
-      tvControlsOpen.value = true
-      showControls()
-      void nextTick(() => tvControls.value?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus())
-      return
-    }
-    if (event.key === 'ArrowUp' || event.key === 'MediaTrackNext') {
-      event.preventDefault()
-      emit('next')
-      return
-    }
-    if (event.key === 'MediaTrackPrevious') {
-      event.preventDefault()
+  if (event.key === 'ArrowUp') {
+    event.preventDefault()
+    tvControlsOpen.value = true
+    showControls()
+    return
+  }
+  if (event.key === 'ArrowDown') {
+    event.preventDefault()
+    tvControlsOpen.value = false
+    showControls()
+    return
+  }
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    event.preventDefault()
+    if (tvControlsOpen.value) {
+      const buttons = [...(tvControls.value?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])]
+      const currentIndex = buttons.findIndex((button) => button === document.activeElement)
+      const direction = event.key === 'ArrowRight' ? 1 : -1
+      const nextIndex = currentIndex < 0
+        ? (direction > 0 ? 0 : buttons.length - 1)
+        : (currentIndex + direction + buttons.length) % buttons.length
+      buttons[nextIndex]?.focus()
+    } else if (event.key === 'ArrowLeft') {
       emit('previous')
-      return
+      showControls()
+    } else {
+      emit('next')
+      showControls()
     }
+    return
+  }
+  if (event.key === 'MediaTrackNext') {
+    event.preventDefault()
+    emit('next')
+    return
+  }
+  if (event.key === 'MediaTrackPrevious') {
+    event.preventDefault()
+    emit('previous')
+    return
   }
   const actions: Record<string, () => void> = {
     ' ': togglePlay,
     k: togglePlay,
-    ArrowLeft: () => seekBy(-JUMP_STEP_SECONDS),
-    ArrowRight: () => seekBy(JUMP_STEP_SECONDS),
     j: () => seekBy(-JUMP_STEP_SECONDS),
     l: () => seekBy(JUMP_STEP_SECONDS),
-    ArrowUp: () => setVolume(volume.value + VOLUME_STEP),
-    ArrowDown: () => setVolume(volume.value - VOLUME_STEP),
     m: toggleMute,
     c: toggleSubtitles,
     f: toggleFullscreen
@@ -1840,6 +1863,14 @@ onBeforeUnmount(() => {
   color: #fff;
   font: inherit;
   font-weight: 700;
+}
+
+.tv-controls button:focus,
+.tv-controls button:focus-visible {
+  outline: 4px solid #ffff00;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgb(255 255 0 / 35%);
+  transform: scale(1.05);
 }
 
 .player.idle {

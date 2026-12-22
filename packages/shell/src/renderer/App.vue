@@ -743,6 +743,10 @@ function onLinkAuxClick(event: MouseEvent, to: RouteLocationRaw): void {
 </template>
 
 <style scoped>
+:deep(.small-player) {
+  display: none !important;
+}
+
 .layout {
   display: grid;
   grid-template-areas:

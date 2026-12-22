@@ -143,26 +143,8 @@ let handOffTimer: ReturnType<typeof setTimeout> | undefined
  * after HAND_OFF_LIMIT_MS. False when no video is shown.
  */
 export function handOffToPip(): boolean {
-  const video = playback.value
-  const player = controls.value
-  if (!video || !player) {
-    return false
-  }
-  handingOff.value = true
-  // A video playing through a playlist plays on through it in the PiP window.
-  const list = queue.value?.playlistId
-  if (list) {
-    window.fraitube.openPip(video.videoId, player.playheadSeconds(), player.subtitleTrackId(), list)
-  } else {
-    window.fraitube.openPip(video.videoId, player.playheadSeconds(), player.subtitleTrackId())
-  }
-  clearTimeout(handOffTimer)
-  handOffTimer = setTimeout(() => {
-    if (handingOff.value) {
-      closeVideo()
-    }
-  }, HAND_OFF_LIMIT_MS)
-  return true
+  // Mini PiP is disabled: leaving or backing out of a video ends playback instead.
+  return false
 }
 
 let loadId = 0

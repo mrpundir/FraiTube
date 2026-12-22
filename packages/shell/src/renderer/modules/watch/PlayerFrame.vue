@@ -8,11 +8,9 @@ import {
   closeVideo,
   controls,
   handingOff,
-  handOffToPip,
   handOverNow,
   inSmallPlayer,
   pageSlot,
-  placeAfterLeaving,
   playback,
   returnFromPip,
   startSeconds,
@@ -71,19 +69,6 @@ const removeGuard = router.beforeEach(async (to, from) => {
   if (from.name !== 'watch' || to.name === 'watch' || handingOff.value) {
     return
   }
-  const canMove = controls.value?.canMoveToPip() === true
-  const place = placeAfterLeaving(
-    settings[PlayerSettingKey.pipOnLeave] !== false,
-    canMove,
-    onPhone ? { playing: controls.value?.isPlaying() === true } : undefined
-  )
-  if (place === 'small') {
-    inSmallPlayer.value = true
-    return
-  }
-  if (place === 'pip' && handOffToPip()) {
-    return
-  }
   closeVideo()
   await nextTick()
 })
@@ -95,9 +80,7 @@ function pageBefore(): unknown {
 
 /** The player's PiP button: the video moves to the PiP window and this window leaves the watch page. */
 function toPip(): void {
-  if (!handOffToPip()) {
-    return
-  }
+  closeVideo()
   if (canGoBackFromPip(pageBefore(), (path) => router.resolve(path).name)) {
     router.back()
   } else {
