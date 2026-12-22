@@ -6,7 +6,7 @@ import { VIDEO_MENU_WIDTH, videoMenuPosition, type VideoMenuItem } from './video
  * A video's ⋮ button and the menu it opens. The card it belongs to opens the same menu on right-click,
  * which a long press on a touch screen also sends, through `openAt`.
  */
-const props = defineProps<{ items: VideoMenuItem[] }>()
+const props = defineProps<{ items: VideoMenuItem[]; tabindex?: number }>()
 
 const position = ref<{ left: number; top: number }>()
 const button = useTemplateRef<HTMLButtonElement>('button')
@@ -93,6 +93,7 @@ defineExpose({ openAt })
     ref="button"
     type="button"
     class="more"
+    :tabindex="props.tabindex"
     aria-label="More"
     aria-haspopup="menu"
     :aria-expanded="position !== undefined"

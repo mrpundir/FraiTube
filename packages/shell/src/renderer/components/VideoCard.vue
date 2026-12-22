@@ -103,6 +103,7 @@ function openMenu(event: MouseEvent): void {
       <VideoMenu
         ref="menu"
         :items="menuItems"
+        :tabindex="-1"
       />
     </div>
     <div

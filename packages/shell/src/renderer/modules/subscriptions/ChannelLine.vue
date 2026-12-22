@@ -31,7 +31,7 @@ function open(event: Event): void {
     class="channel-line"
     :class="{ linked }"
     :role="linked ? 'link' : undefined"
-    :tabindex="linked ? 0 : undefined"
+    tabindex="-1"
     :title="linked ? name : undefined"
     @click="open"
     @keydown.enter="open"

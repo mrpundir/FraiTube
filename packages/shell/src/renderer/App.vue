@@ -153,43 +153,52 @@ function onKeyDown(event: KeyboardEvent): void {
 }
 
 function moveSpatial(key: string, event: KeyboardEvent): void {
-  if (key === 'ArrowDown' || key === 'ArrowUp') {
-    const current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const currentCard = current?.closest<HTMLElement>('.video-card')
-    if (current && currentCard && current.matches('.video-card .link')) {
-      const cards = [...document.querySelectorAll<HTMLElement>('.video-card')]
-        .map((card) => ({ card, link: card.querySelector<HTMLElement>('.link') }))
-        .filter(({ link }) => {
-          if (!link) return false
-          const rect = link.getBoundingClientRect()
-          return rect.width > 0 && rect.height > 0 && getComputedStyle(link).visibility !== 'hidden'
-        })
-        .map(({ card, link }) => ({ card, link: link!, top: card.getBoundingClientRect().top }))
-        .sort((a, b) => a.top - b.top)
+  const cardCurrent = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  const currentCard = cardCurrent?.closest<HTMLElement>('.video-card')
+  if (cardCurrent && currentCard && cardCurrent.matches('.video-card .link')) {
+    const cards = [...document.querySelectorAll<HTMLElement>('.video-card')]
+      .map((card) => ({ card, link: card.querySelector<HTMLElement>('.link') }))
+      .filter(({ link }) => {
+        if (!link) return false
+        const rect = link.getBoundingClientRect()
+        return rect.width > 0 && rect.height > 0 && getComputedStyle(link).visibility !== 'hidden'
+      })
+      .map(({ card, link }) => ({ card, link: link!, top: card.getBoundingClientRect().top }))
+      .sort((a, b) => a.top - b.top)
 
-      const rows: { card: HTMLElement; link: HTMLElement; top: number }[][] = []
-      for (const item of cards) {
-        const previous = rows[rows.length - 1]
-        if (!previous?.[0] || Math.abs(item.top - previous[0].top) > 8) rows.push([item])
-        else previous.push(item)
+    const rows: { card: HTMLElement; link: HTMLElement; top: number }[][] = []
+    for (const item of cards) {
+      const previous = rows[rows.length - 1]
+      if (!previous?.[0] || Math.abs(item.top - previous[0].top) > 8) rows.push([item])
+      else previous.push(item)
+    }
+    rows.forEach((row) => row.sort((a, b) =>
+      a.card.getBoundingClientRect().left - b.card.getBoundingClientRect().left
+    ))
+
+    const currentRowIndex = rows.findIndex((row) => row.some(({ card }) => card === currentCard))
+    const currentRow = rows[currentRowIndex]
+    const currentColumn = currentRow?.findIndex(({ card }) => card === currentCard) ?? -1
+    if (currentRow && currentRowIndex >= 0 && currentColumn >= 0) {
+      let choice: HTMLElement | undefined
+      if (key === 'ArrowRight') {
+        choice = currentRow[currentColumn + 1]?.link
+          ?? rows[currentRowIndex + 1]?.[0]?.link
+      } else if (key === 'ArrowLeft') {
+        if (currentColumn === 0) {
+          choice = [...document.querySelectorAll<HTMLElement>('.nav-link')]
+            .find((link) => {
+              if (!link.classList.contains('active')) return false
+              const rect = link.getBoundingClientRect()
+              return rect.width > 0 && rect.height > 0 && getComputedStyle(link).visibility !== 'hidden'
+            })
+        } else {
+          choice = currentRow[currentColumn - 1]?.link
+        }
+      } else {
+        choice = rows[currentRowIndex + (key === 'ArrowDown' ? 1 : -1)]?.[currentColumn]?.link
       }
-      rows.forEach((row) => row.sort((a, b) =>
-        a.card.getBoundingClientRect().left - b.card.getBoundingClientRect().left
-      ))
-
-      const currentRowIndex = rows.findIndex((row) => row.some(({ card }) => card === currentCard))
-      const currentRow = rows[currentRowIndex]
-      const currentColumn = currentRow?.findIndex(({ card }) => card === currentCard) ?? -1
-      const targetRow = rows[currentRowIndex + (key === 'ArrowDown' ? 1 : -1)]
-      if (targetRow && currentColumn >= 0) {
-        const currentRect = currentCard.getBoundingClientRect()
-        const choice = targetRow[currentColumn]?.link
-          ?? targetRow.reduce((closest, item) =>
-            Math.abs(item.card.getBoundingClientRect().left - currentRect.left)
-              < Math.abs(closest.card.getBoundingClientRect().left - currentRect.left)
-              ? item
-              : closest
-          ).link
+      if (choice) {
         event.preventDefault()
         choice.focus()
         choice.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -197,16 +206,21 @@ function moveSpatial(key: string, event: KeyboardEvent): void {
       }
     }
   }
+  if (cardCurrent?.closest('.video-card') && (key.startsWith('Arrow'))) {
+    event.preventDefault()
+    return
+  }
 
   const candidates = [...document.querySelectorAll<HTMLElement>(
     '.video-card .link, .nav-link, button:not([disabled]), [role="tab"], [tabindex="0"]'
   )].filter((element) => {
+    if (element.closest('.video-card') && !element.matches('.video-card .link')) return false
     const rect = element.getBoundingClientRect()
     return rect.width > 0 && rect.height > 0 && getComputedStyle(element).visibility !== 'hidden'
   })
   if (candidates.length === 0) return
-  const current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-  const originRect = current?.getBoundingClientRect()
+  const spatialCurrent = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  const originRect = spatialCurrent?.getBoundingClientRect()
   if (!originRect) {
     event.preventDefault()
     candidates[0]?.focus()
@@ -219,7 +233,7 @@ function moveSpatial(key: string, event: KeyboardEvent): void {
   const ox = originRect.left + originRect.width / 2
   const oy = originRect.top + originRect.height / 2
   const directed = candidates
-    .filter((element) => element !== current)
+    .filter((element) => element !== spatialCurrent)
     .map((element) => {
       const rect = element.getBoundingClientRect()
       const vx = rect.left + rect.width / 2 - ox
