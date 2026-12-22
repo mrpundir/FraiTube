@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { FraiTubeModule, NavItem } from '@fraitube/app-api'
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import { splitNav } from './sideNav'
 import { linkTarget } from './searchLink'
@@ -74,6 +74,41 @@ void router.isReady().then(() => {
 /** A bare page, such as the PiP window's, shows alone. */
 const bare = computed(() => route.meta['bare'] === true)
 
+let feedFocusObserver: MutationObserver | undefined
+let feedFocusTimer: number | undefined
+
+function visibleNavigationFocusables(): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>('.video-card .link, .nav-link')]
+    .filter((element) => {
+      const rect = element.getBoundingClientRect()
+      return rect.width > 0 && rect.height > 0 &&
+        getComputedStyle(element).visibility !== 'hidden'
+    })
+}
+
+function focusFirstRouteTarget(): void {
+  window.clearTimeout(feedFocusTimer)
+  feedFocusTimer = window.setTimeout(() => {
+    const active = document.activeElement
+    if (active instanceof HTMLElement && active !== document.body) return
+    const candidates = visibleNavigationFocusables()
+    candidates[0]?.focus({ preventScroll: true })
+  }, 80)
+}
+
+watch([() => route.fullPath, ready], () => {
+  if (!ready.value) return
+  nextTick(focusFirstRouteTarget)
+}, { immediate: true })
+
+onMounted(() => {
+  const contentElement = content.value
+  feedFocusObserver = new MutationObserver(() => focusFirstRouteTarget())
+  if (contentElement) {
+    feedFocusObserver.observe(contentElement, { childList: true, subtree: true })
+  }
+})
+
 /** Where this window can go back or forward to, known again after every page change. */
 const steps = ref(historySteps(window.history.state))
 const removeAfterEach = router.afterEach(() => {
@@ -95,7 +130,8 @@ function onKeyDown(event: KeyboardEvent): void {
     22: 'ArrowRight'
   }
   const key = dpadArrows[event.keyCode] ?? event.key
-  if (event.keyCode === 23) {
+  if (event.key === 'Enter' || event.keyCode === 23) {
+    if (event.repeat) return
     event.preventDefault()
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.click()
@@ -125,36 +161,44 @@ function moveSpatial(key: string, event: KeyboardEvent): void {
   })
   if (candidates.length === 0) return
   const current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-  const origin = current?.getBoundingClientRect()
+  const originRect = current?.getBoundingClientRect()
+  if (!originRect) {
+    event.preventDefault()
+    candidates[0]?.focus()
+    candidates[0]?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    return
+  }
   const horizontal = key === 'ArrowLeft' || key === 'ArrowRight'
-  const forward = key === 'ArrowRight' || key === 'ArrowDown'
-  const directional = (rect: DOMRect): boolean => horizontal
-    ? (forward ? rect.left >= (origin?.right ?? -Infinity) : rect.right <= (origin?.left ?? Infinity))
-    : (forward ? rect.top >= (origin?.bottom ?? -Infinity) : rect.bottom <= (origin?.top ?? Infinity))
-  const choice = candidates
-    .filter((element) => element !== current && origin && directional(element.getBoundingClientRect()))
-    .sort((a, b) => {
-      const ar = a.getBoundingClientRect()
-      const br = b.getBoundingClientRect()
-      const aprime = horizontal ? ar.left - (origin?.right ?? 0) : ar.top - (origin?.bottom ?? 0)
-      const bprime = horizontal ? br.left - (origin?.right ?? 0) : br.top - (origin?.bottom ?? 0)
-      const aperp = horizontal
-        ? Math.abs((ar.top + ar.height / 2) - ((origin?.top ?? 0) + (origin?.height ?? 0) / 2))
-        : Math.abs((ar.left + ar.width / 2) - ((origin?.left ?? 0) + (origin?.width ?? 0) / 2))
-      const bperp = horizontal
-        ? Math.abs((br.top + br.height / 2) - ((origin?.top ?? 0) + (origin?.height ?? 0) / 2))
-        : Math.abs((br.left + br.width / 2) - ((origin?.left ?? 0) + (origin?.width ?? 0) / 2))
-      const ad = (forward ? aprime : -aprime) + aperp * 2
-      const bd = (forward ? bprime : -bprime) + bperp * 2
-      return ad - bd
-    })[0]
+  const dx = horizontal ? (key === 'ArrowRight' ? 1 : -1) : 0
+  const dy = horizontal ? 0 : (key === 'ArrowDown' ? 1 : -1)
+  const ox = originRect.left + originRect.width / 2
+  const oy = originRect.top + originRect.height / 2
+  const directed = candidates
+    .filter((element) => element !== current)
+    .map((element) => {
+      const rect = element.getBoundingClientRect()
+      const vx = rect.left + rect.width / 2 - ox
+      const vy = rect.top + rect.height / 2 - oy
+      const distance = Math.hypot(vx, vy)
+      const forwardDot = vx * dx + vy * dy
+      const perpendicular = horizontal ? Math.abs(vy) : Math.abs(vx)
+      return { element, distance, forwardDot, perpendicular }
+    })
+    .filter(({ distance, forwardDot }) => distance > 1 && forwardDot > 0)
+  const cone = directed.filter(({ distance, forwardDot }) => forwardDot / distance > 0.35)
+  const pool = cone.length > 0 ? cone : directed
+  const choice = pool.sort((a, b) =>
+    (a.distance + a.perpendicular * 1.15) - (b.distance + b.perpendicular * 1.15)
+  )[0]?.element
   if (choice) {
     event.preventDefault()
     choice.focus()
-    choice.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  } else if (!current) {
-    event.preventDefault()
-    candidates[0]?.focus()
+    const rect = choice.getBoundingClientRect()
+    if (rect.top < 96 || rect.bottom > window.innerHeight - 96) {
+      choice.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' })
+    } else {
+      choice.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+    }
   }
 }
 
@@ -208,6 +252,8 @@ onBeforeUnmount(() => {
   removeAfterEach()
   forgetScroll()
   contentObserver?.disconnect()
+  feedFocusObserver?.disconnect()
+  window.clearTimeout(feedFocusTimer)
   window.removeEventListener('keydown', onKeyDown)
   window.removeEventListener('mouseup', onMouseUp)
 })

@@ -47,6 +47,7 @@ import { bufferedForHandOver, HAND_OVER_WAIT_MS } from './handOver'
 import { historyVideoOf, markTroubled, type VideoSteps } from './nowPlaying'
 import { startingSubtitleTrack } from './subtitleStart'
 import { setSetting, settings } from '../../settings'
+import { SettingKey } from '../../../shared/settings'
 import { playerStatusText, STOPPED_MESSAGE, TROUBLED_AFTER_MS } from './playerStatus'
 import { controlsHideDelay, createRevealingTouch, nextMenuIndex, shownControlParts, subtitlesMenuMaxHeight, type ControlsState } from './controlsVisibility'
 import AppIcon from '../../components/AppIcon.vue'
@@ -136,6 +137,9 @@ const seekBarWidth = ref(0)
 const volume = ref(savedVolume())
 const muted = ref(false)
 const fullscreen = ref(false)
+const tvControlsOpen = ref(false)
+const tvControls = useTemplateRef<HTMLDivElement>('tvControls')
+const tvAutoFullscreen = ref(false)
 const controlsShown = ref(true)
 const revealingTouch = createRevealingTouch()
 /** True while the pointer is over the player. */
@@ -961,7 +965,7 @@ function canMoveToPip(): boolean {
   return player !== undefined && !hasEnded()
 }
 
-defineExpose({ seekTo, currentTime, pause, paused, togglePlay, isPlaying, playheadSeconds, takeOver, subtitleTrackId, hasEnded, canMoveToPip })
+defineExpose({ seekTo, currentTime, pause, paused, togglePlay, isPlaying, playheadSeconds, takeOver, subtitleTrackId, hasEnded, canMoveToPip, enterFullscreen, toggleFullscreen })
 
 function onSeekInput(event: Event): void {
   // A finger drags without ever hovering, so the bar is measured and the controls kept shown here too.
@@ -1001,6 +1005,12 @@ function toggleFullscreen(): void {
   if (document.fullscreenElement) {
     void document.exitFullscreen()
   } else {
+    void box.value?.requestFullscreen().catch(reportError)
+  }
+}
+
+function enterFullscreen(): void {
+  if (!document.fullscreenElement) {
     void box.value?.requestFullscreen().catch(reportError)
   }
 }
@@ -1195,12 +1205,34 @@ function onKeyDown(event: KeyboardEvent): void {
   if (props.compact || props.offPage || event.ctrlKey || event.altKey || event.metaKey || isTyping(event.target) || inSubtitlesGroup(event.target)) {
     return
   }
+  if (event.key === 'Enter' && document.activeElement instanceof HTMLButtonElement) {
+    return
+  }
+  if (window.fraitube.phone === true || settings[SettingKey.kidsMode] === true) {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      tvControlsOpen.value = true
+      showControls()
+      void nextTick(() => tvControls.value?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus())
+      return
+    }
+    if (event.key === 'ArrowUp' || event.key === 'MediaTrackNext') {
+      event.preventDefault()
+      emit('next')
+      return
+    }
+    if (event.key === 'MediaTrackPrevious') {
+      event.preventDefault()
+      emit('previous')
+      return
+    }
+  }
   const actions: Record<string, () => void> = {
     ' ': togglePlay,
     k: togglePlay,
     Enter: togglePlay,
-    ArrowLeft: () => seekBy(-SEEK_STEP_SECONDS),
-    ArrowRight: () => seekBy(SEEK_STEP_SECONDS),
+    ArrowLeft: () => seekBy(-JUMP_STEP_SECONDS),
+    ArrowRight: () => seekBy(JUMP_STEP_SECONDS),
     j: () => seekBy(-JUMP_STEP_SECONDS),
     l: () => seekBy(JUMP_STEP_SECONDS),
     ArrowUp: () => setVolume(volume.value + VOLUME_STEP),
@@ -1319,6 +1351,14 @@ onMounted(() => {
   window.addEventListener('keydown', onKeyDown)
   document.addEventListener('fullscreenchange', onFullscreenChange)
   frame = requestAnimationFrame(tick)
+  if (!props.compact && (window.fraitube.phone === true || settings[SettingKey.kidsMode] === true)) {
+    tvAutoFullscreen.value = true
+    void nextTick(() => {
+      if (!document.fullscreenElement) {
+        box.value?.requestFullscreen().catch(reportError)
+      }
+    })
+  }
   window.addEventListener('beforeunload', savePosition)
   positionTimer = setInterval(() => {
     if (!paused.value) {
@@ -1360,7 +1400,7 @@ onBeforeUnmount(() => {
   <div
     ref="box"
     class="player"
-    :class="{ idle: !controlsShown }"
+    :class="{ idle: !controlsShown, 'tv-auto-fullscreen': tvAutoFullscreen }"
     @mouseenter="onPointerOver"
     @mousemove="onPointerOver"
     @mouseleave="onPointerLeave"
@@ -1372,6 +1412,18 @@ onBeforeUnmount(() => {
     @mouseup.capture="stopRevealingTouch"
     @click.capture="stopRevealingTouch"
   >
+    <div
+      v-if="tvControlsOpen"
+      ref="tvControls"
+      class="tv-controls"
+      role="group"
+      aria-label="TV player controls"
+    >
+      <button type="button" :disabled="!steps?.previous" @click="emit('previous')">Previous</button>
+      <button type="button" @click="togglePlay">{{ paused ? 'Play' : 'Pause' }}</button>
+      <button type="button" :disabled="!steps?.next" @click="emit('next')">Next Video</button>
+      <button type="button" @click="toggleFullscreen">Exit Fullscreen</button>
+    </div>
     <video
       ref="video"
       @click="onVideoClick"
@@ -1752,6 +1804,35 @@ onBeforeUnmount(() => {
 
 .player:fullscreen {
   aspect-ratio: auto;
+}
+
+.player.tv-auto-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  background: #000;
+}
+
+.tv-controls {
+  position: absolute;
+  z-index: 20;
+  inset-inline: 0;
+  bottom: 12%;
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+
+.tv-controls button {
+  padding: 12px 18px;
+  border: 2px solid #fff;
+  background: #111;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
 }
 
 .player.idle {

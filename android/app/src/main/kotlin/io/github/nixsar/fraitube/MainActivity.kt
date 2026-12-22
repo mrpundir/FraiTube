@@ -61,25 +61,48 @@ class MainActivity : Activity() {
     private var pageLost = false
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val dpadKeys = mapOf(
+            KeyEvent.KEYCODE_DPAD_UP to "ArrowUp",
+            KeyEvent.KEYCODE_DPAD_DOWN to "ArrowDown",
+            KeyEvent.KEYCODE_DPAD_LEFT to "ArrowLeft",
+            KeyEvent.KEYCODE_DPAD_RIGHT to "ArrowRight",
+            KeyEvent.KEYCODE_DPAD_CENTER to "Enter"
+        )
+        dpadKeys[event.keyCode]?.let { key ->
+            if (this::webView.isInitialized &&
+                (event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP)
+            ) {
+                val type = if (event.action == KeyEvent.ACTION_DOWN) "keydown" else "keyup"
+                val script = """
+                    (() => {
+                        const key = ${JSONObject.quote(key)};
+                        const event = new KeyboardEvent(${JSONObject.quote(type)}, {
+                            key: key,
+                            code: key,
+                            bubbles: true,
+                            cancelable: true
+                        });
+                        document.dispatchEvent(event);
+                    })()
+                """.trimIndent()
+                webView.post { webView.evaluateJavascript(script, null) }
+                return true
+            }
+        }
         val televisionKey = event.keyCode in setOf(
-            KeyEvent.KEYCODE_DPAD_UP,
-            KeyEvent.KEYCODE_DPAD_DOWN,
-            KeyEvent.KEYCODE_DPAD_LEFT,
-            KeyEvent.KEYCODE_DPAD_RIGHT,
-            KeyEvent.KEYCODE_DPAD_CENTER,
             KeyEvent.KEYCODE_BACK
         )
         if (televisionKey && this::webView.isInitialized) {
-            if (webView.dispatchKeyEvent(event)) {
-                return true
-            }
             if (event.keyCode == KeyEvent.KEYCODE_BACK &&
                 event.action == KeyEvent.ACTION_DOWN &&
                 !event.isCanceled &&
                 event.repeatCount == 0
             ) {
-                if (!goBack()) {
-                    moveTaskToBack(true)
+                webView.post {
+                    webView.evaluateJavascript(
+                        "(function(){document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}));})();",
+                        null
+                    )
                 }
                 return true
             }

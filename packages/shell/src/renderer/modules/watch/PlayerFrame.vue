@@ -118,6 +118,9 @@ function closePlayer(): void {
 function onPlayerBackKey(event: KeyboardEvent): void {
   if (event.key === 'Escape' || event.key === 'BrowserBack' || event.keyCode === 4) {
     event.preventDefault()
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => undefined)
+    }
     closePlayer()
   }
 }
